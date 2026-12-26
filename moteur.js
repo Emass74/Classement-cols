@@ -5,13 +5,13 @@ window.appel = (() => {
 'use strict';
 
 const IGN = 'https://data.geopf.fr';
-const CLE_REGLAGES = 'classement-cols:reglages', CLE_COLS = 'classement-cols:cols', CLE_MASQUES = 'classement-cols:masques';
+const CLE_REGLAGES = 'classement-cols:reglages-v2', CLE_COLS = 'classement-cols:cols', CLE_MASQUES = 'classement-cols:masques';
 
 // Réglages affichés, comme dans src/interface.py.
 const REGLAGES = [
   {section:'score', cle:'puissance_pente', nom:'Puissance de la pente', min:1, max:4, pas:0.1, aide:"Plus c'est élevé, plus les fortes pentes comptent."},
   {section:'score', cle:'diviseur_altitude', nom:"Diviseur d'altitude", min:1000, max:100000, pas:500, aide:"Plus c'est petit, plus l'altitude compte."},
-  {section:'score', cle:'coeff_depart', nom:'Poids au pied du col', min:0, max:1, pas:0.05, aide:"Il augmente jusqu'à 1 au sommet. 1 = même poids partout."},
+  {section:'score', cle:'perte_tranche', nom:'Poids perdu par tranche', min:0, max:0.2, pas:0.005, unite:'%', aide:"Retiré pour chaque tranche qui sépare du sommet. 0 = même poids partout."},
   {section:'profil', cle:'pas', nom:"Longueur d'une tranche", min:20, max:1000, pas:10, unite:'m', entier:true, aide:"Plus c'est court, plus les variations de pente comptent."},
   {section:'profil', cle:'lissage', nom:'Lissage des altitudes', min:0, max:1000, pas:50, unite:'m', entier:true, aide:"Atténue les erreurs d'altitude. 0 = aucun."},
 ];
@@ -51,11 +51,11 @@ function reechantillonner(d, z, pas) {
   return [xs, interp(xs, d, z)];
 }
 
-function detailTranches([dist, ele], {puissance_pente, diviseur_altitude, coeff_depart}) {
+function detailTranches([dist, ele], {puissance_pente, diviseur_altitude, perte_tranche}) {
   const tranches = [];
   for (let i = 1; i < dist.length; i++) {
     const longueur = dist[i] - dist[i - 1], pente = (ele[i] - ele[i - 1]) / longueur * 100, altitude = (ele[i] + ele[i - 1]) / 2;
-    const facteur_altitude = 1 + altitude / diviseur_altitude, poids = coeff_depart + (1 - coeff_depart) * (dist[i] / dist.at(-1));
+    const facteur_altitude = 1 + altitude / diviseur_altitude, poids = Math.max(0, 1 - perte_tranche / 100 * (dist.length - 1 - i));
     const base = pente > 0 ? longueur / 1000 * pente ** puissance_pente : 0;
     tranches.push({distance_km:longueur / 1000, pente, altitude, base, facteur_altitude, poids, score:base * facteur_altitude * poids});
   }
@@ -347,17 +347,25 @@ function exporter(config) {
 
 const copie = v => JSON.parse(JSON.stringify(v));
 
+// Réglages d'origine. Un donnees.js créé avant le poids par tranche reçoit 50 m de lissage et 0,025 % par tranche.
+function reglagesOrigine() {
+  const config = copie(DONNEES.config);
+  if (config.score.perte_tranche === undefined) { config.score.perte_tranche = 0.025; config.profil.lissage = 50; }
+  delete config.score.coeff_depart;
+  return config;
+}
+
 // Les réglages enregistrés du visiteur, sinon ceux de l'auteur ; une valeur invalide reprend celle de l'auteur.
 function reglagesDuVisiteur() {
   verifierDonnees();
-  const config = copie(DONNEES.config), miens = lireLocal(CLE_REGLAGES, {});
+  const config = reglagesOrigine(), miens = lireLocal(CLE_REGLAGES, {});
   for (const r of REGLAGES) { const v = miens?.[r.section]?.[r.cle]; if (typeof v === 'number' && v >= r.min && v <= r.max) config[r.section][r.cle] = v; }
   return config;
 }
 
 function appliquer(valeurs) {
   verifierDonnees();
-  const config = copie(DONNEES.config);
+  const config = reglagesOrigine();
   for (const r of REGLAGES) {
     const v = valeurs?.[r.section]?.[r.cle];
     if (v === undefined) continue;
@@ -372,7 +380,7 @@ function classer(config) { return {...calculerClassement(config, tousLesCols()),
 // Remplace les appels au programme Python de l'app : mêmes adresses, mêmes réponses.
 async function appel(url, corps = {}) {
   switch (url) {
-    case '/api/reglages': return {reglages:REGLAGES, valeurs:reglagesDuVisiteur(), origine:copie(DONNEES.config)};
+    case '/api/reglages': return {reglages:REGLAGES, valeurs:reglagesDuVisiteur(), origine:reglagesOrigine()};
     case '/api/classement': return classer(appliquer(corps.valeurs));
     case '/api/enregistrer': { const config = appliquer(corps.valeurs); ecrireLocal(CLE_REGLAGES, {score:config.score, profil:config.profil}); return classer(config); }
     case '/api/lieux': return {lieux:await chercherLieux(corps.texte, corps.pres_de)};
