@@ -166,8 +166,6 @@ footer { margin:28px 0 8px; line-height:1.6 } footer a { color:inherit }
 <script src="moteur.js"></script>
 <script>
 const $ = s => document.querySelector(s);
-// Réglage d'origine du lissage : 50 m, quelle que soit la valeur de donnees.js.
-if (window.DONNEES) DONNEES.config.profil.lissage = 50;
 const nb = (v, d = 0) => v.toLocaleString('fr-FR', {minimumFractionDigits:d, maximumFractionDigits:d});
 const el = (nom, texte, classe) => { const e = document.createElement(nom); if (texte != null) e.textContent = texte; if (classe) e.className = classe; return e; };
 const svg = (nom, attrs, texte) => { const e = document.createElementNS('http://www.w3.org/2000/svg', nom); for (const k in attrs) e.setAttribute(k, attrs[k]); if (texte != null) e.textContent = texte; return e; };
@@ -369,7 +367,7 @@ function ecrire(cible, ...lignes) {
 function expliquer(col, i) {
   const r = donnees.score, t = col.tranches[i], [dist, ele] = col.profil, v = x => x.toLocaleString('fr-FR', {maximumFractionDigits:3}), n = [v(r.puissance_pente)], A = v(r.diviseur_altitude);
   ecrire($('#formule'), ["Score d'une tranche = distance × pente", n, ` × (1 + altitude ÷ ${A}) × poids`]);
-  $('#poids').textContent = `La distance est en km, la pente en % et l'altitude en mètres, au milieu de la tranche. Le poids passe de ${v(r.coeff_depart)} au pied à 1 au sommet. Une tranche plate ou en descente vaut 0.`;
+  $('#poids').textContent = `La distance est en km, la pente en % et l'altitude en mètres, au milieu de la tranche. Le poids vaut 100 % au sommet et perd ${v(r.perte_tranche)} % par tranche qui en sépare. Une tranche plate ou en descente vaut 0.`;
   // Le total est la somme des tranches ; on n'écrit que les premières et la dernière.
   const points = col.tranches.map(x => x.score), ecrits = points.length > 6 ? [...points.slice(0, 4).map(x => nb(x, 2)), '…', nb(points.at(-1), 2)] : points.map(x => nb(x, 2));
   ecrire($('#total'), [`Score du col = somme des ${nb(points.length)} tranches`], [`${ecrits.join(' + ')} = `, el('strong', nb(points.reduce((s, x) => s + x, 0), 2))]);
@@ -380,7 +378,7 @@ function expliquer(col, i) {
   else lignes.push(
     [`Distance × pente : ${nb(t.distance_km, 3)} × ${p}`, n, ` = ${nb(t.base, 2)}`],
     [`Altitude : 1 + ${nb(t.altitude)} ÷ ${A} = ${nb(t.facteur_altitude, 3)}`],
-    [`Poids : ${v(r.coeff_depart)} + (1 − ${v(r.coeff_depart)}) × ${nb(dist[i + 1] / dist.at(-1), 3)} = ${nb(t.poids, 3)}`],
+    [`Poids : 100 % − ${nb(col.tranches.length - 1 - i)} tranches jusqu’au sommet × ${v(r.perte_tranche)} % = ${nb(t.poids * 100, 1)} %`],
     [`Score = ${nb(t.base, 2)} × ${nb(t.facteur_altitude, 3)} × ${nb(t.poids, 3)} = ${nb(t.score, 2)}`]);
   ecrire($('#exemple'), ...lignes);
 }
