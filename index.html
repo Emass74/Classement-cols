@@ -166,6 +166,8 @@ footer { margin:28px 0 8px; line-height:1.6 } footer a { color:inherit }
 <script src="moteur.js"></script>
 <script>
 const $ = s => document.querySelector(s);
+// Réglage d'origine du lissage : 50 m, quelle que soit la valeur de donnees.js.
+if (window.DONNEES) DONNEES.config.profil.lissage = 50;
 const nb = (v, d = 0) => v.toLocaleString('fr-FR', {minimumFractionDigits:d, maximumFractionDigits:d});
 const el = (nom, texte, classe) => { const e = document.createElement(nom); if (texte != null) e.textContent = texte; if (classe) e.className = classe; return e; };
 const svg = (nom, attrs, texte) => { const e = document.createElementNS('http://www.w3.org/2000/svg', nom); for (const k in attrs) e.setAttribute(k, attrs[k]); if (texte != null) e.textContent = texte; return e; };
